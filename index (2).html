@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TaskFlow - Advanced To-Do</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --field: #0f172a; --line: #334155; --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; }
+    :root.light { --bg: #e2e8f0; --card: #ffffff; --field: #f8fafc; --line: #cbd5e1; --text: #0f172a; --muted: #64748b; --accent: #0ea5e9; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding: 40px 16px; }
+    .card { width: 100%; max-width: 640px; background: var(--card); padding: 24px; border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,.25); }
+    header, .row, .filters, footer, li { display: flex; gap: 8px; align-items: center; }
+    header, footer { justify-content: space-between; }
+    .row, .filters { flex-wrap: wrap; margin-top: 12px; }
+    input, select { padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--text); font: inherit; }
+    .grow { flex: 1; min-width: 150px; }
+    button { padding: 9px 14px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+    button.primary, button.active { background: var(--accent); border-color: var(--accent); color: #0f172a; font-weight: 600; }
+    .progress { height: 8px; background: var(--field); border-radius: 99px; overflow: hidden; margin: 16px 0 6px; }
+    #bar { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+    small { color: var(--muted); }
+    ul { list-style: none; margin: 16px 0; }
+    li { padding: 12px; margin-bottom: 8px; background: var(--field); border-radius: 10px; border-left: 5px solid #facc15; }
+    li.High { border-left-color: #f87171; }
+    li.Low { border-left-color: #4ade80; }
+    li .info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    li.done .title { text-decoration: line-through; opacity: .5; }
+    li small { display: block; }
+    li small.overdue { color: #f87171; }
+    li input { width: 18px; height: 18px; }
+    li button { padding: 5px 10px; }
+    .empty { text-align: center; color: var(--muted); padding: 20px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <header>
+      <h1>✅ TaskFlow</h1>
+      <button id="theme" title="Change theme">🌓</button>
+    </header>
+
+    <form id="form" class="row">
+      <input id="text" class="grow" placeholder="Add a new task..." autocomplete="off" required>
+      <select id="priority">
+        <option>High</option>
+        <option selected>Medium</option>
+        <option>Low</option>
+      </select>
+      <input id="due" type="date">
+      <button class="primary">Add</button>
+    </form>
+
+    <div class="progress"><div id="bar"></div></div>
+    <small id="stats"></small>
+
+    <div class="row">
+      <input id="search" class="grow" placeholder="🔍 Search tasks...">
+    </div>
+    <div class="filters">
+      <button data-filter="all" class="active">All</button>
+      <button data-filter="active">Active</button>
+      <button data-filter="done">Done</button>
+    </div>
+
+    <ul id="list"></ul>
+
+    <footer>
+      <button id="export">⬇ Export</button>
+      <button id="clear">Clear completed</button>
+    </footer>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    function load(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+      catch { return fallback; }
+    }
+    function store(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+    }
+
+    let tasks = load('tasks', []);
+    let filter = 'all';
+    if (load('light', false)) document.documentElement.classList.add('light');
+
+    function save() { store('tasks', tasks); render(); }
+
+    function today() {
+      const d = new Date();
+      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      return d.toISOString().slice(0, 10);
+    }
+
+    function button(label, title, action) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.title = title;
+      b.onclick = action;
+      return b;
+    }
+
+    function render() {
+      const query = $('search').value.toLowerCase();
+      const rank = { High: 0, Medium: 1, Low: 2 };
+      const visible = tasks
+        .filter(t => filter === 'all' || (filter === 'done') === t.done)
+        .filter(t => t.text.toLowerCase().includes(query))
+        .sort((a, b) => a.done - b.done || rank[a.priority || 'Medium'] - rank[b.priority || 'Medium']);
+
+      $('list').innerHTML = '';
+      visible.forEach(task => {
+        const li = document.createElement('li');
+        li.className = (task.priority || 'Medium') + (task.done ? ' done' : '');
+
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.checked = task.done;
+        check.onchange = () => { task.done = check.checked; save(); };
+
+        const info = document.createElement('div');
+        info.className = 'info';
+        const title = document.createElement('div');
+        title.className = 'title';
+        title.textContent = task.text;
+        const meta = document.createElement('small');
+        const late = task.due && !task.done && task.due < today();
+        meta.textContent = (task.priority || 'Medium') + (task.due ? ' • Due ' + task.due : '') + (late ? ' • Overdue!' : '');
+        if (late) meta.className = 'overdue';
+        info.append(title, meta);
+
+        const edit = button('✏️', 'Edit', () => {
+          const value = prompt('Edit task', task.text);
+          if (value && value.trim()) { task.text = value.trim(); save(); }
+        });
+        const del = button('🗑️', 'Delete', () => { tasks = tasks.filter(t => t !== task); save(); });
+
+        li.append(check, info, edit, del);
+        $('list').appendChild(li);
+      });
+
+      if (!visible.length) {
+        const empty = document.createElement('li');
+        empty.className = 'empty';
+        empty.textContent = 'No tasks to show';
+        $('list').appendChild(empty);
+      }
+
+      const done = tasks.filter(t => t.done).length;
+      const percent = tasks.length ? Math.round(done / tasks.length * 100) : 0;
+      $('bar').style.width = percent + '%';
+      $('stats').textContent = `${done} of ${tasks.length} completed (${percent}%)`;
+    }
+
+    $('form').onsubmit = e => {
+      e.preventDefault();
+      const text = $('text').value.trim();
+      if (!text) return;
+      tasks.push({ text, priority: $('priority').value, due: $('due').value, done: false });
+      $('form').reset();
+      save();
+    };
+
+    $('search').oninput = render;
+
+    document.querySelectorAll('[data-filter]').forEach(b => {
+      b.onclick = () => {
+        filter = b.dataset.filter;
+        document.querySelectorAll('[data-filter]').forEach(x => x.classList.toggle('active', x === b));
+        render();
+      };
+    });
+
+    $('theme').onclick = () => store('light', document.documentElement.classList.toggle('light'));
+
+    $('clear').onclick = () => {
+      if (confirm('Delete all completed tasks?')) { tasks = tasks.filter(t => !t.done); save(); }
+    };
+
+    $('export').onclick = () => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(tasks, null, 2)], { type: 'application/json' }));
+      link.download = 'tasks.json';
+      link.click();
+      URL.revokeObjectURL(link.href);
+    };
+
+    render();
+  </script>
+</body>
+</html>
