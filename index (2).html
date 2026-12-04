@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TaskFlow - Smart To-Do</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #070b1a; --card: rgba(255,255,255,.07); --field: rgba(255,255,255,.07); --line: rgba(255,255,255,.14); --text: #f1f5f9; --muted: #a5b4cb; --option: #1e1b4b; }
+    :root.light { --bg: #eef2ff; --card: rgba(255,255,255,.65); --field: rgba(255,255,255,.8); --line: rgba(99,102,241,.2); --text: #1e1b4b; --muted: #5b6385; --option: #ffffff; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Poppins', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding: 40px 16px; transition: background .4s; }
+
+    /* Animated background */
+    .blob { position: fixed; width: 45vmax; height: 45vmax; border-radius: 50%; filter: blur(90px); opacity: .45; z-index: -1; animation: float 14s ease-in-out infinite alternate; }
+    .b1 { background: #7c3aed; top: -15vmax; left: -10vmax; }
+    .b2 { background: #06b6d4; bottom: -18vmax; right: -12vmax; animation-delay: -5s; }
+    .b3 { background: #ec4899; top: 35%; left: 55%; width: 28vmax; height: 28vmax; animation-delay: -9s; }
+    @keyframes float { to { transform: translate(8vmax, 6vmax) scale(1.2); } }
+    @keyframes slide { from { opacity: 0; transform: translateY(10px); } }
+
+    .card { width: 100%; max-width: 700px; background: var(--card); border: 1px solid var(--line); backdrop-filter: blur(20px); padding: 28px; border-radius: 24px; box-shadow: 0 30px 60px rgba(0,0,0,.3); animation: slide .6s; }
+    header, .row, .filters, footer, li { display: flex; gap: 10px; align-items: center; }
+    header, footer { justify-content: space-between; }
+    .row, .filters { flex-wrap: wrap; margin-top: 14px; }
+    h1 { font-size: 2rem; background: linear-gradient(90deg, #a78bfa, #22d3ee, #f472b6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    small { color: var(--muted); }
+
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 20px; }
+    .stat { background: var(--field); border: 1px solid var(--line); border-radius: 16px; padding: 12px; text-align: center; transition: transform .2s; }
+    .stat:hover { transform: translateY(-4px); }
+    .stat b { display: block; font-size: 1.6rem; }
+
+    input, select, button { font: inherit; color: var(--text); border: 1px solid var(--line); background: var(--field); border-radius: 12px; padding: 11px 14px; outline: none; }
+    input:focus, select:focus, button:focus-visible { border-color: #8b5cf6; box-shadow: 0 0 0 3px rgba(139,92,246,.3); }
+    option { background: var(--option); }
+    .grow { flex: 1; min-width: 160px; }
+    button { cursor: pointer; transition: transform .15s, filter .15s; }
+    button:hover { transform: translateY(-2px); filter: brightness(1.15); }
+    button.primary, button.active { background: linear-gradient(135deg, #7c3aed, #0891b2); border-color: transparent; color: #fff; font-weight: 500; }
+
+    .progress { height: 10px; background: var(--field); border-radius: 99px; overflow: hidden; margin: 18px 0 6px; }
+    #bar { height: 100%; width: 0; background: linear-gradient(90deg, #8b5cf6, #22d3ee, #f472b6); border-radius: 99px; transition: width .5s; }
+
+    ul { list-style: none; margin: 18px 0; }
+    li { padding: 14px; margin-bottom: 10px; background: var(--field); border: 1px solid var(--line); border-left: 5px solid #facc15; border-radius: 14px; transition: transform .2s, box-shadow .2s; }
+    li:hover { transform: translateX(4px); box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+    li.new { animation: slide .4s; }
+    li.High { border-left-color: #fb7185; }
+    li.Low { border-left-color: #34d399; }
+    li .info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    li.done .title { text-decoration: line-through; opacity: .5; }
+    li small { display: block; font-size: .75rem; }
+    li small.overdue { color: #fb7185; }
+    li input { width: 20px; height: 20px; accent-color: #8b5cf6; cursor: pointer; }
+    li button { padding: 6px 10px; }
+    li.empty { justify-content: center; border: 1px dashed var(--line); color: var(--muted); padding: 30px; text-align: center; }
+
+    @media (max-width: 480px) { .card { padding: 18px; } h1 { font-size: 1.5rem; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="blob b1"></div>
+  <div class="blob b2"></div>
+  <div class="blob b3"></div>
+
+  <main class="card">
+    <header>
+      <div>
+        <h1>TaskFlow</h1>
+        <small id="greeting"></small>
+      </div>
+      <button id="theme" title="Change theme">🌓</button>
+    </header>
+
+    <section class="stats">
+      <div class="stat"><b id="total">0</b><small>Total</small></div>
+      <div class="stat"><b id="pending">0</b><small>Pending</small></div>
+      <div class="stat"><b id="completed">0</b><small>Completed</small></div>
+    </section>
+
+    <div class="progress"><div id="bar"></div></div>
+    <small id="percent"></small>
+
+    <form id="form" class="row">
+      <input id="text" class="grow" placeholder="What do you need to do?" autocomplete="off" required>
+      <select id="priority" title="Priority">
+        <option>High</option>
+        <option selected>Medium</option>
+        <option>Low</option>
+      </select>
+      <input id="due" type="date" title="Due date">
+      <button class="primary">＋ Add</button>
+    </form>
+
+    <div class="row">
+      <input id="search" class="grow" placeholder="🔍 Search tasks...">
+    </div>
+    <div class="filters">
+      <button data-filter="all" class="active">All</button>
+      <button data-filter="active">Active</button>
+      <button data-filter="done">Done</button>
+    </div>
+
+    <ul id="list"></ul>
+
+    <footer>
+      <button id="export">⬇ Export</button>
+      <button id="clear">Clear completed</button>
+    </footer>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    function load(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+      catch { return fallback; }
+    }
+    function store(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+    }
+
+    let tasks = load('tasks', []);
+    let filter = 'all';
+    let newest = null;
+    if (load('light', false)) document.documentElement.classList.add('light');
+
+    const hour = new Date().getHours();
+    const greet = hour < 12 ? 'Good morning ☀️' : hour < 17 ? 'Good afternoon 🌤️' : 'Good evening 🌙';
+    $('greeting').textContent = greet + ' • ' + new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+
+    function save() { store('tasks', tasks); render(); }
+
+    function today() {
+      const d = new Date();
+      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      return d.toISOString().slice(0, 10);
+    }
+
+    function button(label, title, action) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.title = title;
+      b.onclick = action;
+      return b;
+    }
+
+    function render() {
+      const query = $('search').value.toLowerCase();
+      const rank = { High: 0, Medium: 1, Low: 2 };
+      const visible = tasks
+        .filter(t => filter === 'all' || (filter === 'done') === t.done)
+        .filter(t => t.text.toLowerCase().includes(query))
+        .sort((a, b) => a.done - b.done || rank[a.priority || 'Medium'] - rank[b.priority || 'Medium']);
+
+      $('list').innerHTML = '';
+      visible.forEach(task => {
+        const li = document.createElement('li');
+        li.className = (task.priority || 'Medium') + (task.done ? ' done' : '') + (task === newest ? ' new' : '');
+
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.checked = task.done;
+        check.onchange = () => { task.done = check.checked; save(); };
+
+        const info = document.createElement('div');
+        info.className = 'info';
+        const title = document.createElement('div');
+        title.className = 'title';
+        title.textContent = task.text;
+        const meta = document.createElement('small');
+        const late = task.due && !task.done && task.due < today();
+        meta.textContent = (task.priority || 'Medium') + ' priority' + (task.due ? ' • Due ' + task.due : '') + (late ? ' • Overdue!' : '');
+        if (late) meta.className = 'overdue';
+        info.append(title, meta);
+
+        const edit = button('✏️', 'Edit', () => {
+          const value = prompt('Edit task', task.text);
+          if (value && value.trim()) { task.text = value.trim(); save(); }
+        });
+        const del = button('🗑️', 'Delete', () => { tasks = tasks.filter(t => t !== task); save(); });
+
+        li.append(check, info, edit, del);
+        $('list').appendChild(li);
+      });
+      newest = null;
+
+      if (!visible.length) {
+        const empty = document.createElement('li');
+        empty.className = 'empty';
+        empty.textContent = tasks.length ? 'No matching tasks 🔎' : '🚀 Add your first task and get started!';
+        $('list').appendChild(empty);
+      }
+
+      const done = tasks.filter(t => t.done).length;
+      const percent = tasks.length ? Math.round(done / tasks.length * 100) : 0;
+      $('total').textContent = tasks.length;
+      $('pending').textContent = tasks.length - done;
+      $('completed').textContent = done;
+      $('bar').style.width = percent + '%';
+      $('percent').textContent = percent === 100 ? '🎉 All tasks completed!' : percent + '% completed';
+    }
+
+    $('form').onsubmit = e => {
+      e.preventDefault();
+      const text = $('text').value.trim();
+      if (!text) return;
+      newest = { text, priority: $('priority').value, due: $('due').value, done: false };
+      tasks.push(newest);
+      $('form').reset();
+      save();
+    };
+
+    $('search').oninput = render;
+
+    document.querySelectorAll('[data-filter]').forEach(b => {
+      b.onclick = () => {
+        filter = b.dataset.filter;
+        document.querySelectorAll('[data-filter]').forEach(x => x.classList.toggle('active', x === b));
+        render();
+      };
+    });
+
+    $('theme').onclick = () => store('light', document.documentElement.classList.toggle('light'));
+
+    $('clear').onclick = () => {
+      if (confirm('Delete all completed tasks?')) { tasks = tasks.filter(t => !t.done); save(); }
+    };
+
+    $('export').onclick = () => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(tasks, null, 2)], { type: 'application/json' }));
+      link.download = 'tasks.json';
+      link.click();
+      URL.revokeObjectURL(link.href);
+    };
+
+    render();
+  </script>
+</body>
+</html>
